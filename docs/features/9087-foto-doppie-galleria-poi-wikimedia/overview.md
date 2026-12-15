@@ -45,10 +45,12 @@ Cosa c'era in produzione al 14/12:
 - **CAI Pontedera:** una foto doppia.
 - **Sentieri:** nessun cartello doppio di CAI Parma è collegato a un sentiero.
 
-Il record del comando e quello della sync hanno URL costruiti in modo diverso: il comando salva il
-file in `ec_media/<titolo Wikimedia>`, la sync in `ec_media/<id del media>.<estensione>`. Per la
-coppia comando + sync va quindi considerato il caso di URL diversi; due copie con lo stesso URL
-sono un caso a parte, quello delle coppie nate dal doppio scheduler.
+Il record del comando e quello della sync nascono con URL diversi: il comando salva il file in
+`ec_media/<titolo Wikimedia>`, la sync in `ec_media/<id del media>.<estensione>`. Quando la
+principale è il record della sync, però, il comando ne riscrive l'URL con
+`ec_media/<titolo Wikimedia>` (vedi i Follow-up in [notes.md](notes.md)): la coppia comando + sync
+può quindi avere URL diversi o uguali, come le coppie nate dal doppio scheduler. Il criterio di
+[R1](#r1) non guarda l'URL e le prende in tutti i casi.
 
 ## Punto di partenza
 
@@ -67,7 +69,7 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   (`SyncEcFromOutSource`) mette come principale l'EcMedia con `out_source_feature_id`.
 - `app/Console/Kernel.php`: `update_pois_from_osm` alle 20:15 per CAI Parma e alle 18:15 per CAI
   Pontedera, senza opzioni. `Kernel.php` non legge oggi nessuna impostazione.
-- `config/geohub.php`: array piatto di impostazioni lette con `env()`.
+- `config/geohub.php`: impostazioni dell'applicazione lette con `env()`.
 
 ## Requisiti
 
@@ -107,7 +109,9 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   comando (`EcMedia::booted`). Mitigazione: prima di accendere l'impostazione si lancia il
   `--dry-run` e si confronta l'elenco con le 474 foto di CAI Parma e l'unica di Pontedera; ogni
   differenza va capita prima. Un errore dopo si corregge: i media restano nel database
-  ([R5](#r5)) e il log del lancio vero ([R9](#r9)) dice quali righe rimettere nella pivot.
+  ([R5](#r5)) e il log del lancio vero ([R9](#r9)) dice quali righe rimettere nella pivot. Il log
+  del canale `update_pois_from_osm` si tiene 14 giorni (`config/logging.php`): un errore scoperto
+  dopo non si ricostruisce più dal log.
 - **I doppioni continuano a nascere.** Il comando crea ancora il suo record prima che arrivi
   quello della sync. Con l'impostazione accesa il record viene staccato alle 20:15 del giorno in
   cui la sync ha messo la propria foto come principale: fino ad allora il doppione si vede, perché
@@ -119,7 +123,8 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   e lasciare foto principale e galleria su record diversi con lo stesso file. Non c'è un blocco
   nel codice: la correzione sta sul server ed è registrata nel ticket.
 - **Il riallineamento dipende dal tag su OSM.** Un POI da cui viene tolto `wikimedia_commons` non
-  viene più riallineato, e i suoi doppioni con URL diverso restano.
+  viene più riallineato, e i suoi doppioni restano, con URL uguale o diverso: `getJson()` li toglie
+  solo per id.
 - **Lo stesso file per più record.** Tutti i record creati dal comando per lo stesso POI puntano
   allo stesso path `ec_media/<titolo>`, sovrascritto a ogni giro: una pulizia degli orfani che
   cancellasse anche i file romperebbe la foto principale in uso. Registrato in

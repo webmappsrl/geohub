@@ -1,5 +1,5 @@
 > Ticket: oc:9087
-> Stato: seguito senza divergenze nei task (commit raggruppati in uno, vedi notes.md) · approvato il 2026-12-15
+> Stato: seguito con una divergenza sul Task 4, un test in più (commit raggruppati in uno, vedi notes.md) · approvato il 2026-12-15
 
 # Piano — Foto doppie nella galleria dei POI con foto da Wikimedia
 
@@ -115,6 +115,8 @@ Realizza [R1](overview.md#r1)–[R10](overview.md#r10). File:
 Commit: `feat(oc:9087): opzione --align-gallery in update_pois_from_osm`
 
 ## Task 4 — Test del comando
+
+> ⚠️ L'implementazione ha deviato da questo task: [notes.md](notes.md#task-4--test-del-comando)
 
 Realizza le righe `Verifica` di [R1](overview.md#r1)–[R10](overview.md#r10). In
 `tests/Feature/UpdatePOIFromOsmTest.php`, con gli helper già presenti

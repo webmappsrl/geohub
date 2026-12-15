@@ -18,9 +18,10 @@ ognuna crea il proprio EcMedia:
   file su Wikimedia è più recente, riscarica la foto e riscrive l'URL della principale con
   `ec_media/<titolo Wikimedia>`.
 
-Quando per CAI Parma il comando arriva prima della sync, il suo record finisce in galleria; poi la
-sync mette come principale il proprio, e il record del comando resta in galleria accanto: è il
-doppione. `EcPoi::getJson()` toglie dalla galleria solo il media con lo stesso id della
+Quando il comando delle 20:15 trova un POI di CAI Parma ancora senza foto principale, per esempio
+perché il tag è stato aggiunto su OSM dopo la sync delle 18:00, crea il suo record e lo mette in
+galleria. La sync di un giorno successivo mette come principale il proprio record, e quello del
+comando resta in galleria accanto: è il doppione. `EcPoi::getJson()` toglie dalla galleria solo il media con lo stesso id della
 principale, quindi il doppione arriva all'API, all'export dell'app e ai `related_pois` delle
 tracce.
 
