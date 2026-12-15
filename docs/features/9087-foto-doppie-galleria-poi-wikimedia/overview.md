@@ -1,5 +1,5 @@
 > Ticket: oc:9087
-> Stato: approvata il 2026-12-15 (riscritta dopo le verifiche in produzione del 14/12)
+> Stato: chiusa il 2026-12-15 · approvata il 2026-12-15 (riscritta dopo le verifiche in produzione del 14/12)
 
 # Foto doppie nella galleria dei POI con foto da Wikimedia
 
@@ -36,7 +36,7 @@ trovato due cause:
   quando i POI sono stati ricreati, e quelli del 2026 la sera in cui il cliente ha aggiunto il tag
   su OSM.
 
-Cosa c'è oggi in produzione:
+Cosa c'era in produzione al 14/12:
 
 - **CAI Parma:** 474 foto in galleria diverse dalla principale, su 473 cartelli. 469 sono copie
   dello stesso file; 5 sono foto vecchie accanto alla nuova (P012, P021, P036, P055, X0165). Sono
@@ -72,20 +72,35 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
 ## Requisiti
 
 - <a id="r1"></a>**R1** — Con `--align-gallery`, al termine dell'elaborazione di un POI che su OSM ha `wikimedia_commons` e che ha una foto principale, la galleria non contiene media di origine Wikimedia diversi dalla foto principale. Un media è di origine Wikimedia se il suo `out_source_feature_id` punta a una feature con provider `OutSourceImporterFeatureOSMPoi`, oppure se ha `user_id = 1` e nessun `out_source_feature_id`.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_detaches_wikimedia_media_other_than_feature_image`
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_ignores_poi_without_wikimedia_commons_tag`
 - <a id="r2"></a>**R2** — I media in galleria che non sono di origine Wikimedia, nel senso di [R1](#r1), restano in galleria.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_detaches_wikimedia_media_other_than_feature_image`
 - <a id="r3"></a>**R3** — Dopo il riallineamento la foto principale è in galleria.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_attaches_feature_image_when_missing_from_gallery`
 - <a id="r4"></a>**R4** — Il riallineamento avviene anche quando la foto principale non cambia («is up to date»).
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_runs_when_feature_image_is_up_to_date`
 - <a id="r5"></a>**R5** — I media tolti sono solo staccati dalla galleria (riga di `ec_media_ec_poi`): il record EcMedia e il file restano.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_keeps_detached_media_records`
 - <a id="r6"></a>**R6** — Un POI senza foto principale non viene riallineato: la sua galleria resta com'è.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_skips_poi_without_feature_image`
 - <a id="r7"></a>**R7** — Senza `--align-gallery` il comando si comporta come prima di questo lavoro.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_without_align_gallery_gallery_is_untouched`
 - <a id="r8"></a>**R8** — Con `--align-gallery --dry-run` il comando non scrive nulla e scrive nel log, per ogni POI, gli id e gli URL dei media che toglierebbe, più il totale dei POI e dei media coinvolti.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_dry_run_logs_without_writing`
+  - Verifica: a mano — dev, 2026-12-15: `--align-gallery --dry-run` sul POI 51226 del DB locale, elenca il media 84344 da staccare e la galleria resta invariata
 - <a id="r9"></a>**R9** — Con `--align-gallery` senza `--dry-run` il comando scrive nel log, per ogni media staccato, l'id del POI, l'id del media e il suo URL, più gli stessi totali di [R8](#r8).
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_logs_detached_media_on_real_run`
 - <a id="r10"></a>**R10** — Il riallineamento avviene anche quando l'aggiornamento della foto da Wikimedia fallisce, usando la foto principale che il POI ha in quel momento. Un POI si salta solo se i dati da OSM non arrivano.
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_runs_when_wikimedia_request_fails`
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_skips_poi_when_osm_data_is_missing`
 - <a id="r12"></a>**R12** — Nello scheduler le righe di `update_pois_from_osm` di CAI Parma e di CAI Pontedera passano `--align-gallery` solo se la rispettiva impostazione, in `config/geohub.php` letta dal `.env`, è attiva. Di default sono spente, e con l'impostazione spenta la riga è identica a quella di oggi.
+  - Verifica: [ScheduleAlignGalleryTest.php](../../../tests/Feature/ScheduleAlignGalleryTest.php) › `test_schedule_lines_are_unchanged_when_settings_are_off`
+  - Verifica: [ScheduleAlignGalleryTest.php](../../../tests/Feature/ScheduleAlignGalleryTest.php) › `test_schedule_passes_align_gallery_only_for_enabled_client`
 
 ## Rischi
 
-- **Il criterio di [R1](#r1) potrebbe prendere una foto buona in futuro.** Oggi in produzione non
+- **Il criterio di [R1](#r1) potrebbe prendere una foto buona in futuro.** Al 14/12 in produzione non
   ne prende nessuna, ma una foto caricata da Nova da un admin con id 1 è identica a un record del
   comando (`EcMedia::booted`). Mitigazione: prima di accendere l'impostazione si lancia il
   `--dry-run` e si confronta l'elenco con le 474 foto di CAI Parma e l'unica di Pontedera; ogni
@@ -105,7 +120,11 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   viene più riallineato, e i suoi doppioni con URL diverso restano.
 - **Lo stesso file per più record.** Tutti i record creati dal comando per lo stesso POI puntano
   allo stesso path `ec_media/<titolo>`, sovrascritto a ogni giro: una pulizia degli orfani che
-  cancellasse anche i file romperebbe la foto principale in uso. Va nella pagina di conoscenza.
+  cancellasse anche i file romperebbe la foto principale in uso. Registrato in
+  [docs/knowledge/import-poi-osm-servizi-esterni.md](../../knowledge/import-poi-osm-servizi-esterni.md).
+
+I rischi qui sopra restano aperti dopo il merge: i passi in produzione che li controllano sono
+qui sotto e nella descrizione del ticket oc:9087.
 
 ### Dopo il merge e il deploy, in produzione
 
@@ -136,9 +155,11 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
 
 ## Moduli toccati
 
+- `.env.example`
 - `app/Console/Commands/UpdatePOIFromOsm.php`
 - `app/Console/Kernel.php`
 - `config/geohub.php`
-- `.env.example`
+- `tests/Feature/ScheduleAlignGalleryTest.php`
 - `tests/Feature/UpdatePOIFromOsmTest.php`
+- `docs/features/9087-foto-doppie-galleria-poi-wikimedia/` (overview, piano, note)
 - `docs/knowledge/import-poi-osm-servizi-esterni.md`

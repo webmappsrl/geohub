@@ -5,7 +5,37 @@
 
 ## Modifiche ai requisiti
 
-Nessuna dopo l'approvazione dell'overview.
+Rispetto alla bozza del 14/12 (commit `7a04d784`, che lo script prende come versione approvata):
+i tre requisiti qui sotto sono nati con la riscrittura del 15/12, approvata dal dev prima del
+piano. Dopo quell'approvazione nessun requisito è cambiato.
+
+### 2026-12-15 — Log dei media staccati anche nel lancio vero
+- **Requisito:** [R9](overview.md#r9)
+- **Effetto:** aggiunto
+- **Decide:** dev (decisione del 14/12 nella descrizione del ticket, dopo la review in produzione)
+- **Perché:** per poter rimettere nella pivot un media staccato per errore serve sapere quale era.
+- **Testo nuovo:**
+  > Con `--align-gallery` senza `--dry-run` il comando scrive nel log, per ogni media staccato, l'id del POI, l'id del media e il suo URL, più gli stessi totali di [R8](overview.md#r8).
+
+### 2026-12-15 — Riallineamento anche quando Wikimedia fallisce
+- **Requisito:** [R10](overview.md#r10)
+- **Effetto:** aggiunto
+- **Decide:** dev (decisione del 14/12 nella descrizione del ticket)
+- **Perché:** la bozza lasciava aperto se saltare il POI; un errore di Wikimedia non deve lasciare
+  il doppione per un'altra sera.
+- **Scartato:** saltare il POI quando l'aggiornamento della foto fallisce.
+- **Testo nuovo:**
+  > Il riallineamento avviene anche quando l'aggiornamento della foto da Wikimedia fallisce, usando la foto principale che il POI ha in quel momento. Un POI si salta solo se i dati da OSM non arrivano.
+
+### 2026-12-15 — Attivazione nello scheduler nella stessa PR
+- **Requisito:** [R12](overview.md#r12)
+- **Effetto:** aggiunto
+- **Decide:** dev (decisione del 14/12 nella descrizione del ticket)
+- **Perché:** il ticket separato previsto dalla bozza non serve più dopo la correzione del crontab,
+  e un secondo merge dello stesso ticket in `develop` non è ammesso.
+- **Scartato:** attivare `--align-gallery` in un ticket separato.
+- **Testo nuovo:**
+  > Nello scheduler le righe di `update_pois_from_osm` di CAI Parma e di CAI Pontedera passano `--align-gallery` solo se la rispettiva impostazione, in `config/geohub.php` letta dal `.env`, è attiva. Di default sono spente, e con l'impostazione spenta la riga è identica a quella di oggi.
 
 ## Divergenze dal piano, task per task
 
