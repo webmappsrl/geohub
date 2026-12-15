@@ -1,10 +1,13 @@
 <?php
 
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi;
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureWP;
 use App\Http\Facades\OsmClient;
 use App\Jobs\UpdateEcMedia;
 use App\Jobs\UpdateModelWithGeometryTaxonomyWhere;
 use App\Models\EcMedia;
 use App\Models\EcPoi;
+use App\Models\OutSourceFeature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Artisan;
@@ -806,5 +809,359 @@ class UpdatePOIFromOsmTest extends TestCase
         $this->assertStringContainsString('poi:'.$poi->id.' "Log channel test POI" (osmid: 181818181) updated.', file_get_contents($logPath));
 
         unlink($logPath);
+    }
+
+    /**
+     * Build the typical oc:9087 scenario: the feature image comes from the OSM sync
+     * (out source feature with the OSMPoi provider), and the gallery holds the feature
+     * image, a record created by this command (user_id = 1, no out source) and a photo
+     * uploaded by hand.
+     *
+     * @return array{poi: EcPoi, feature: EcMedia, command: EcMedia, manual: EcMedia}
+     */
+    private function createPoiWithDuplicatedGallery(User $user, string $osmid, string $featureUrl, string $commandUrl, bool $commandInGallery = true, bool $featureInGallery = true): array
+    {
+        $outSourceFeature = OutSourceFeature::create([
+            'provider' => OutSourceImporterFeatureOSMPoi::class,
+            'type' => 'media',
+            'source_id' => 'test-9087-'.$osmid,
+        ]);
+
+        $feature = EcMedia::factory()->create(['user_id' => $user->id, 'out_source_feature_id' => $outSourceFeature->id]);
+        DB::table('ec_media')->where('id', $feature->id)->update(['url' => $featureUrl, 'updated_at' => '2026-01-01 00:00:00']);
+
+        $command = EcMedia::factory()->create(['user_id' => 1, 'out_source_feature_id' => null]);
+        DB::table('ec_media')->where('id', $command->id)->update(['url' => $commandUrl]);
+
+        $manual = EcMedia::factory()->create(['user_id' => $user->id, 'out_source_feature_id' => null]);
+        DB::table('ec_media')->where('id', $manual->id)->update(['url' => 'https://storage.test/ec_media/manual-upload.jpg']);
+
+        $poi = EcPoi::factory()->create([
+            'user_id' => $user->id,
+            'osmid' => $osmid,
+            'feature_image' => $feature->id,
+        ]);
+
+        $gallery = [$manual->id];
+        if ($featureInGallery) {
+            $gallery[] = $feature->id;
+        }
+        if ($commandInGallery) {
+            $gallery[] = $command->id;
+        }
+        $poi->ecMedia()->sync($gallery);
+
+        return ['poi' => $poi, 'feature' => $feature->refresh(), 'command' => $command->refresh(), 'manual' => $manual->refresh()];
+    }
+
+    private function galleryIds(EcPoi $poi): array
+    {
+        return DB::table('ec_media_ec_poi')->where('ec_poi_id', $poi->id)->orderBy('ec_media_id')->pluck('ec_media_id')->all();
+    }
+
+    private function sortedIds(array $ids): array
+    {
+        sort($ids);
+
+        return $ids;
+    }
+
+    private function runAlignGallery(User $user, EcPoi $poi, string $osmid, string $title, array $options = []): void
+    {
+        OsmClient::shouldReceive('getGeojson')
+            ->once()
+            ->andReturn($this->fakeOsmGeojsonWithWikimediaCommons($osmid, $title));
+
+        Artisan::call('geohub:update_pois_from_osm', array_merge([
+            'user_email' => $user->email,
+            '--ec_poi_id' => $poi->id,
+            '--align-gallery' => true,
+        ], $options));
+    }
+
+    /**
+     * R1, R2: Wikimedia-origin media other than the feature image are detached, whether
+     * their URL equals the feature image's URL or not; a photo uploaded by hand stays.
+     *
+     * @return void
+     */
+    public function test_align_gallery_detaches_wikimedia_media_other_than_feature_image()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+
+        // Same URL as the feature image (the command already rewrote the sync record's URL).
+        $same = $this->createPoiWithDuplicatedGallery($user, '910000001', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+        $this->runAlignGallery($user, $same['poi'], '910000001', 'File:Same.jpg');
+
+        $this->assertSame($this->sortedIds([$same['feature']->id, $same['manual']->id]), $this->galleryIds($same['poi']));
+
+        // Different URL (the sync record still has its own ec_media/<id>.<ext> path).
+        $different = $this->createPoiWithDuplicatedGallery($user, '910000002', 'https://storage.test/ec_media/123456.jpg', 'https://storage.test/ec_media/File:Other.jpg');
+        $this->fakeWikimediaResponses('File:Other.jpg', '2024-06-01T10:00:00Z');
+        $this->runAlignGallery($user, $different['poi'], '910000002', 'File:Other.jpg');
+
+        $this->assertSame($this->sortedIds([$different['feature']->id, $different['manual']->id]), $this->galleryIds($different['poi']));
+    }
+
+    /**
+     * R1, R2: the out source branch of the criterion. A second media of the OSM POI sync,
+     * other than the feature image, is detached; a media imported by another provider stays,
+     * even when its author is user 1.
+     *
+     * @return void
+     */
+    public function test_align_gallery_uses_out_source_provider_to_recognise_wikimedia_media()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000013', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+
+        $otherSyncFeature = OutSourceFeature::create([
+            'provider' => OutSourceImporterFeatureOSMPoi::class,
+            'type' => 'media',
+            'source_id' => 'test-9087-910000013-second',
+        ]);
+        $secondSyncMedia = EcMedia::factory()->create(['user_id' => $user->id, 'out_source_feature_id' => $otherSyncFeature->id]);
+        DB::table('ec_media')->where('id', $secondSyncMedia->id)->update(['url' => 'https://storage.test/ec_media/654321.jpg']);
+
+        $otherProviderFeature = OutSourceFeature::create([
+            'provider' => OutSourceImporterFeatureWP::class,
+            'type' => 'media',
+            'source_id' => 'test-9087-910000013-wp',
+        ]);
+        $otherProviderMedia = EcMedia::factory()->create(['user_id' => 1, 'out_source_feature_id' => $otherProviderFeature->id]);
+        DB::table('ec_media')->where('id', $otherProviderMedia->id)->update(['url' => 'https://storage.test/ec_media/wp-import.jpg']);
+
+        $case['poi']->ecMedia()->attach([$secondSyncMedia->id, $otherProviderMedia->id]);
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000013', 'File:Same.jpg');
+
+        $this->assertSame(
+            $this->sortedIds([$case['feature']->id, $case['manual']->id, $otherProviderMedia->id]),
+            $this->galleryIds($case['poi'])
+        );
+    }
+
+    /**
+     * R3: the feature image is attached to the gallery when it is missing.
+     *
+     * @return void
+     */
+    public function test_align_gallery_attaches_feature_image_when_missing_from_gallery()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000003', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg', true, false);
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000003', 'File:Same.jpg');
+
+        $this->assertSame($this->sortedIds([$case['feature']->id, $case['manual']->id]), $this->galleryIds($case['poi']));
+    }
+
+    /**
+     * R4: the gallery is aligned even when the feature image is up to date.
+     *
+     * @return void
+     */
+    public function test_align_gallery_runs_when_feature_image_is_up_to_date()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000004', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000004', 'File:Same.jpg');
+
+        $this->assertStringContainsString('[is up to date]', Artisan::output());
+        $this->assertNotContains($case['command']->id, $this->galleryIds($case['poi']));
+    }
+
+    /**
+     * R5: a detached media keeps its record (and its URL): only the pivot row goes.
+     *
+     * @return void
+     */
+    public function test_align_gallery_keeps_detached_media_records()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000005', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000005', 'File:Same.jpg');
+
+        $this->assertNotContains($case['command']->id, $this->galleryIds($case['poi']));
+        $this->assertDatabaseHas('ec_media', ['id' => $case['command']->id, 'url' => 'https://storage.test/ec_media/File:Same.jpg']);
+    }
+
+    /**
+     * R6: a POI without feature image is not aligned.
+     *
+     * @return void
+     */
+    public function test_align_gallery_skips_poi_without_feature_image()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000006', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        DB::table('ec_pois')->where('id', $case['poi']->id)->update(['feature_image' => null]);
+        $before = $this->galleryIds($case['poi']);
+        // Without feature image the command downloads the photo: make the download fail so
+        // no feature image is created and the POI stays without one.
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z', 500);
+
+        $this->runAlignGallery($user, $case['poi']->refresh(), '910000006', 'File:Same.jpg');
+
+        $this->assertSame($before, $this->galleryIds($case['poi']));
+    }
+
+    /**
+     * R7: without --align-gallery the gallery is not touched.
+     *
+     * @return void
+     */
+    public function test_without_align_gallery_gallery_is_untouched()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000007', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $before = $this->galleryIds($case['poi']);
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        OsmClient::shouldReceive('getGeojson')
+            ->once()
+            ->andReturn($this->fakeOsmGeojsonWithWikimediaCommons('910000007', 'File:Same.jpg'));
+        Artisan::call('geohub:update_pois_from_osm', [
+            'user_email' => $user->email,
+            '--ec_poi_id' => $case['poi']->id,
+        ]);
+
+        $this->assertSame($before, $this->galleryIds($case['poi']));
+        $this->assertStringNotContainsString('[align-gallery]', Artisan::output());
+    }
+
+    /**
+     * R8: with --dry-run nothing is written, and the media that would be detached are
+     * logged with id and URL, followed by the totals.
+     *
+     * @return void
+     */
+    public function test_align_gallery_dry_run_logs_without_writing()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000008', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $before = $this->galleryIds($case['poi']);
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000008', 'File:Same.jpg', ['--dry-run' => true]);
+
+        $output = Artisan::output();
+        $this->assertSame($before, $this->galleryIds($case['poi']));
+        $this->assertStringContainsString('[dry-run][align-gallery] poi:'.$case['poi']->id, $output);
+        $this->assertStringContainsString('would detach media:'.$case['command']->id.' https://storage.test/ec_media/File:Same.jpg', $output);
+        $this->assertStringContainsString('[dry-run][align-gallery] POIs: 1, media that would be detached: 1', $output);
+    }
+
+    /**
+     * R9: on a real run every detached media is written to the dedicated log channel,
+     * followed by the totals.
+     *
+     * @return void
+     */
+    public function test_align_gallery_logs_detached_media_on_real_run()
+    {
+        // Test-only log path, see test_command_output_is_persisted_to_the_dedicated_log_channel().
+        config(['logging.channels.update_pois_from_osm.path' => storage_path('logs/update_pois_from_osm_test_9087.log')]);
+        $logPath = storage_path('logs/update_pois_from_osm_test_9087-'.now()->format('Y-m-d').'.log');
+        if (file_exists($logPath)) {
+            unlink($logPath);
+        }
+
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000009', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000009', 'File:Same.jpg');
+
+        $this->assertFileExists($logPath);
+        $log = file_get_contents($logPath);
+        $this->assertStringContainsString('[align-gallery] poi:'.$case['poi']->id, $log);
+        $this->assertStringContainsString('detached media:'.$case['command']->id.' https://storage.test/ec_media/File:Same.jpg', $log);
+        $this->assertStringContainsString('[align-gallery] POIs: 1, media detached: 1', $log);
+
+        unlink($logPath);
+    }
+
+    /**
+     * R10: the gallery is aligned even when the Wikimedia request fails.
+     *
+     * @return void
+     */
+    public function test_align_gallery_runs_when_wikimedia_request_fails()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000010', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        Http::fake(['commons.wikimedia.org/*' => Http::response('', 500)]);
+
+        $this->runAlignGallery($user, $case['poi'], '910000010', 'File:Same.jpg');
+
+        $this->assertSame($this->sortedIds([$case['feature']->id, $case['manual']->id]), $this->galleryIds($case['poi']));
+    }
+
+    /**
+     * R10: a POI is skipped when the data from OSM does not arrive.
+     *
+     * @return void
+     */
+    public function test_align_gallery_skips_poi_when_osm_data_is_missing()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000011', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $before = $this->galleryIds($case['poi']);
+
+        OsmClient::shouldReceive('getGeojson')->once()->andReturn(json_encode(['_api_url' => '']));
+        Artisan::call('geohub:update_pois_from_osm', [
+            'user_email' => $user->email,
+            '--ec_poi_id' => $case['poi']->id,
+            '--align-gallery' => true,
+        ]);
+
+        $this->assertSame($before, $this->galleryIds($case['poi']));
+    }
+
+    /**
+     * R1: a POI without the wikimedia_commons tag on OSM is not aligned.
+     *
+     * @return void
+     */
+    public function test_align_gallery_ignores_poi_without_wikimedia_commons_tag()
+    {
+        Bus::fake();
+        Http::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000012', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+        $before = $this->galleryIds($case['poi']);
+
+        OsmClient::shouldReceive('getGeojson')->once()->andReturn(json_encode([
+            'type' => 'Feature',
+            '_api_url' => 'https://api.openstreetmap.org/api/0.6/node/910000012.json',
+            'properties' => ['name' => 'No commons tag'],
+            'geometry' => ['type' => 'Point', 'coordinates' => [10.43, 43.70]],
+        ]));
+        Artisan::call('geohub:update_pois_from_osm', [
+            'user_email' => $user->email,
+            '--ec_poi_id' => $case['poi']->id,
+            '--align-gallery' => true,
+        ]);
+
+        $this->assertSame($before, $this->galleryIds($case['poi']));
     }
 }
