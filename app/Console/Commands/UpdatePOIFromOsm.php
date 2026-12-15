@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi;
 use App\Http\Facades\OsmClient;
 use App\Models\App;
 use App\Models\EcMedia;
@@ -26,7 +27,8 @@ class UpdatePOIFromOsm extends Command
                             {user_email : the mail of the user of which the POIs must be updated}
                             {--osmid=}
                             {--ec_poi_id= : the ID of the specific POI to update}
-                            {--dry-run : simulate the featured image update without downloading or saving anything}';
+                            {--dry-run : simulate the featured image update without downloading or saving anything}
+                            {--align-gallery : detach from the gallery the Wikimedia-origin media that are not the feature image}';
 
     /**
      * The console command description.
@@ -40,6 +42,27 @@ class UpdatePOIFromOsm extends Command
     protected $osmid;
 
     protected $dryRun = false;
+
+    /**
+     * oc:9087: when true, the gallery of every POI with a wikimedia_commons tag is aligned
+     * with its feature image (see alignGalleryIfRequested()).
+     */
+    protected $alignGallery = false;
+
+    protected $alignedPoisCount = 0;
+
+    protected $detachedMediaCount = 0;
+
+    /**
+     * Provider of the out source features created by the OSM POI sync: a media linked to one
+     * of them comes from Wikimedia Commons.
+     */
+    private const OSM_POI_PROVIDER = OutSourceImporterFeatureOSMPoi::class;
+
+    /**
+     * Author of the media created by this command (see updateFeatureImageFromWikimedia()).
+     */
+    private const COMMAND_MEDIA_USER_ID = 1;
 
     /**
      * Create a new command instance.
@@ -119,6 +142,7 @@ class UpdatePOIFromOsm extends Command
         $userEmail = $this->argument('user_email');
         $this->osmid = $this->option('osmid');
         $this->dryRun = (bool) $this->option('dry-run');
+        $this->alignGallery = (bool) $this->option('align-gallery');
         $ecPoiId = $this->option('ec_poi_id');
         if ($ecPoiId) {
             $poi = EcPoi::find($ecPoiId);
@@ -128,6 +152,7 @@ class UpdatePOIFromOsm extends Command
                 return 1;
             }
             $this->updatePoiData($poi);
+            $this->logAlignGalleryTotals();
 
             return in_array($poi, $this->errorPois, true) ? 1 : 0;
         }
@@ -167,6 +192,7 @@ class UpdatePOIFromOsm extends Command
             $this->generatePoisJson($user);
         }
 
+        $this->logAlignGalleryTotals();
         $this->logInfo('Finished.');
 
         return empty($this->errorPois) ? 0 : 1;
@@ -215,7 +241,8 @@ class UpdatePOIFromOsm extends Command
             return;
         }
 
-        if (array_key_exists('properties', $osmPoi) && is_array($osmPoi['properties']) && array_key_exists('wikimedia_commons', $osmPoi['properties'])) {
+        $hasWikimediaTag = array_key_exists('properties', $osmPoi) && is_array($osmPoi['properties']) && array_key_exists('wikimedia_commons', $osmPoi['properties']);
+        if ($hasWikimediaTag) {
             $this->updateFeatureImageFromWikimedia($poi, $osmPoi);
         }
 
@@ -231,6 +258,8 @@ class UpdatePOIFromOsm extends Command
             } catch (Throwable $e) {
                 $this->logError('Error updating attributes for '.$this->poiContext($poi).'. Error: '.$e->getMessage());
                 array_push($this->errorPois, $poi);
+                // The data from OSM did arrive: the gallery is aligned anyway (oc:9087, R10).
+                $this->alignGalleryIfRequested($poi, $hasWikimediaTag);
 
                 return;
             }
@@ -243,6 +272,98 @@ class UpdatePOIFromOsm extends Command
             // Save the updated poi
             $poi->save();
             $this->logInfo($this->poiContext($poi).' updated.');
+        }
+
+        // Also when the feature image is up to date or the Wikimedia update failed (oc:9087, R4, R10).
+        $this->alignGalleryIfRequested($poi, $hasWikimediaTag);
+    }
+
+    /**
+     * oc:9087: detach from the gallery the Wikimedia-origin media that are not the feature
+     * image, and make sure the feature image is in the gallery. Only the pivot rows change:
+     * the EcMedia records and their files stay. With --dry-run nothing is written.
+     */
+    private function alignGalleryIfRequested(EcPoi $poi, bool $hasWikimediaTag): void
+    {
+        if (! $this->alignGallery || ! $hasWikimediaTag) {
+            return;
+        }
+
+        // The feature image saved in the database: when the attributes update fails the POI is
+        // not saved, and a feature image associated only in memory must not be used.
+        $featureImageId = $poi->getRawOriginal('feature_image');
+        if (empty($featureImageId)) {
+            return;
+        }
+
+        $prefix = ($this->dryRun ? '[dry-run]' : '').'[align-gallery] '.$this->poiContext($poi);
+
+        try {
+            $galleryMedia = $poi->ecMedia()->get();
+            $providers = DB::table('out_source_features')
+                ->whereIn('id', $galleryMedia->pluck('out_source_feature_id')->filter()->all())
+                ->pluck('provider', 'id');
+
+            $toDetach = $galleryMedia->filter(function (EcMedia $media) use ($featureImageId, $providers) {
+                return $media->id != $featureImageId && $this->isWikimediaOriginMedia($media, $providers->all());
+            });
+            $featureImageInGallery = $galleryMedia->contains('id', $featureImageId);
+
+            if ($toDetach->isEmpty() && $featureImageInGallery) {
+                return;
+            }
+
+            foreach ($toDetach as $media) {
+                $this->logInfo($prefix.($this->dryRun ? ' would detach' : ' detached').' media:'.$media->id.' '.$media->url);
+            }
+            if (! $featureImageInGallery) {
+                $this->logInfo($prefix.($this->dryRun ? ' would attach' : ' attached').' feature image media:'.$featureImageId);
+            }
+
+            if (! $this->dryRun) {
+                if ($toDetach->isNotEmpty()) {
+                    $poi->ecMedia()->detach($toDetach->pluck('id')->all());
+                }
+                if (! $featureImageInGallery) {
+                    $poi->ecMedia()->attach($featureImageId);
+                }
+            }
+
+            $this->alignedPoisCount++;
+            $this->detachedMediaCount += $toDetach->count();
+        } catch (Throwable $e) {
+            $this->logError('Error aligning the gallery of '.$this->poiContext($poi).': '.$e->getMessage());
+            array_push($this->errorPois, $poi);
+        }
+    }
+
+    /**
+     * oc:9087, R1: a media comes from Wikimedia if it is linked to an out source feature of the
+     * OSM POI sync, or if it was created by this command (COMMAND_MEDIA_USER_ID, no out source
+     * feature). Limit: a photo uploaded from Nova by user 1 without emulating the client looks
+     * exactly like a record of this command.
+     *
+     * @param  array<int, string>  $providers  provider of each out source feature, by id
+     */
+    private function isWikimediaOriginMedia(EcMedia $media, array $providers): bool
+    {
+        if (! empty($media->out_source_feature_id)) {
+            return ($providers[$media->out_source_feature_id] ?? null) === self::OSM_POI_PROVIDER;
+        }
+
+        return (int) $media->user_id === self::COMMAND_MEDIA_USER_ID;
+    }
+
+    private function logAlignGalleryTotals(): void
+    {
+        if (! $this->alignGallery) {
+            return;
+        }
+
+        if ($this->dryRun) {
+            $this->logInfo('[dry-run][align-gallery] POIs: '.$this->alignedPoisCount.', media that would be detached: '.$this->detachedMediaCount);
+        } else {
+            $this->logInfo('[align-gallery] POIs: '.$this->alignedPoisCount.', media detached: '.$this->detachedMediaCount);
         }
     }
 
@@ -380,7 +501,7 @@ class UpdatePOIFromOsm extends Command
                     $currentFeatureImage->updateDataChain($currentFeatureImage);
                 } else {
                     $ec_media = EcMedia::create([
-                        'user_id' => 1,
+                        'user_id' => self::COMMAND_MEDIA_USER_ID,
                         'name' => $poi->name,
                         'geometry' => $this->getPoiGeometryWkt($poi),
                         'url' => '',
