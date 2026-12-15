@@ -32,7 +32,9 @@ piano. Dopo quell'approvazione nessun requisito è cambiato.
 - **Effetto:** aggiunto
 - **Decide:** dev (decisione del 14/12 nella descrizione del ticket)
 - **Perché:** il ticket separato previsto dalla bozza non serve più dopo la correzione del crontab,
-  e un secondo merge dello stesso ticket in `develop` non è ammesso.
+  e un secondo merge dello stesso ticket in `develop` non è ammesso. CAI Pontedera entra insieme a
+  CAI Parma perché ha lo stesso comando nello scheduler e un doppione (decisione del 14/12); come
+  per CAI Parma, la sua impostazione si accende solo dopo il suo `--dry-run`.
 - **Scartato:** attivare `--align-gallery` in un ticket separato.
 - **Testo nuovo:**
   > Nello scheduler le righe di `update_pois_from_osm` di CAI Parma e di CAI Pontedera passano `--align-gallery` solo se la rispettiva impostazione, in `config/geohub.php` letta dal `.env`, è attiva. Di default sono spente, e con l'impostazione spenta la riga è identica a quella di oggi.
@@ -76,6 +78,21 @@ Nessuno.
   controlla prima di accendere l'impostazione, quindi non c'è una foto da chiedere indietro.
 - Decide: dev.
 - Scartato: salvare il log nel ticket, o una tabella di audit.
+
+### 2026-12-15 — Un solo commit per il codice
+- Il piano prevedeva un commit per task; il dev ha chiesto di committare tutto il lavoro in un
+  commit solo (`d8914a08`). I task sono stati eseguiti come da piano, test compresi: i test di
+  `--align-gallery` sono stati lanciati e visti fallire (11 su 13) prima di scrivere il codice.
+- Decide: dev.
+
+### 2026-12-15 — Correzioni dalla review formale
+- `COMMAND_MEDIA_USER_ID` usata anche dove il comando crea il media, e il provider scritto come
+  `OutSourceImporterFeatureOSMPoi::class`: prima la regola stava in due posti.
+- Test nuovo per il ramo `out_source_feature_id` del criterio di [R1](overview.md#r1) e
+  [R2](overview.md#r2), che nessun test esercitava.
+- Decide: dev, sulle proposte della review.
+- Scartato: il riordino dei test e della doppia chiamata ad `alignGalleryIfRequested()`, che
+  cambia molto codice senza correggere niente.
 
 ### 2026-12-15 — Nessun tag Orchestrator aggiunto
 - Proposto un tag `wikimedia`; il dev ha scelto di non creare nulla.

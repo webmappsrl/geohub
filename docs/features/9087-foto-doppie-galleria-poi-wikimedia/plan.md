@@ -1,5 +1,5 @@
 > Ticket: oc:9087
-> Stato: seguito senza divergenze · approvato il 2026-12-15
+> Stato: seguito senza divergenze nei task (commit raggruppati in uno, vedi notes.md) · approvato il 2026-12-15
 
 # Piano — Foto doppie nella galleria dei POI con foto da Wikimedia
 

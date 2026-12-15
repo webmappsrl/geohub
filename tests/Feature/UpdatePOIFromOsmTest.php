@@ -1,5 +1,7 @@
 <?php
 
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi;
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureWP;
 use App\Http\Facades\OsmClient;
 use App\Jobs\UpdateEcMedia;
 use App\Jobs\UpdateModelWithGeometryTaxonomyWhere;
@@ -820,7 +822,7 @@ class UpdatePOIFromOsmTest extends TestCase
     private function createPoiWithDuplicatedGallery(User $user, string $osmid, string $featureUrl, string $commandUrl, bool $commandInGallery = true, bool $featureInGallery = true): array
     {
         $outSourceFeature = OutSourceFeature::create([
-            'provider' => 'App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi',
+            'provider' => OutSourceImporterFeatureOSMPoi::class,
             'type' => 'media',
             'source_id' => 'test-9087-'.$osmid,
         ]);
@@ -901,6 +903,46 @@ class UpdatePOIFromOsmTest extends TestCase
         $this->runAlignGallery($user, $different['poi'], '910000002', 'File:Other.jpg');
 
         $this->assertSame($this->sortedIds([$different['feature']->id, $different['manual']->id]), $this->galleryIds($different['poi']));
+    }
+
+    /**
+     * R1, R2: the out source branch of the criterion. A second media of the OSM POI sync,
+     * other than the feature image, is detached; a media imported by another provider stays,
+     * even when its author is user 1.
+     *
+     * @return void
+     */
+    public function test_align_gallery_uses_out_source_provider_to_recognise_wikimedia_media()
+    {
+        Bus::fake();
+        $user = User::factory()->create();
+        $case = $this->createPoiWithDuplicatedGallery($user, '910000013', 'https://storage.test/ec_media/File:Same.jpg', 'https://storage.test/ec_media/File:Same.jpg');
+
+        $otherSyncFeature = OutSourceFeature::create([
+            'provider' => OutSourceImporterFeatureOSMPoi::class,
+            'type' => 'media',
+            'source_id' => 'test-9087-910000013-second',
+        ]);
+        $secondSyncMedia = EcMedia::factory()->create(['user_id' => $user->id, 'out_source_feature_id' => $otherSyncFeature->id]);
+        DB::table('ec_media')->where('id', $secondSyncMedia->id)->update(['url' => 'https://storage.test/ec_media/654321.jpg']);
+
+        $otherProviderFeature = OutSourceFeature::create([
+            'provider' => OutSourceImporterFeatureWP::class,
+            'type' => 'media',
+            'source_id' => 'test-9087-910000013-wp',
+        ]);
+        $otherProviderMedia = EcMedia::factory()->create(['user_id' => 1, 'out_source_feature_id' => $otherProviderFeature->id]);
+        DB::table('ec_media')->where('id', $otherProviderMedia->id)->update(['url' => 'https://storage.test/ec_media/wp-import.jpg']);
+
+        $case['poi']->ecMedia()->attach([$secondSyncMedia->id, $otherProviderMedia->id]);
+        $this->fakeWikimediaResponses('File:Same.jpg', '2024-06-01T10:00:00Z');
+
+        $this->runAlignGallery($user, $case['poi'], '910000013', 'File:Same.jpg');
+
+        $this->assertSame(
+            $this->sortedIds([$case['feature']->id, $case['manual']->id, $otherProviderMedia->id]),
+            $this->galleryIds($case['poi'])
+        );
     }
 
     /**

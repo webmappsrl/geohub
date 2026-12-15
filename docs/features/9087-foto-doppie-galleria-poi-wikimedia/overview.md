@@ -74,8 +74,10 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
 - <a id="r1"></a>**R1** — Con `--align-gallery`, al termine dell'elaborazione di un POI che su OSM ha `wikimedia_commons` e che ha una foto principale, la galleria non contiene media di origine Wikimedia diversi dalla foto principale. Un media è di origine Wikimedia se il suo `out_source_feature_id` punta a una feature con provider `OutSourceImporterFeatureOSMPoi`, oppure se ha `user_id = 1` e nessun `out_source_feature_id`.
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_detaches_wikimedia_media_other_than_feature_image`
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_ignores_poi_without_wikimedia_commons_tag`
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_uses_out_source_provider_to_recognise_wikimedia_media`
 - <a id="r2"></a>**R2** — I media in galleria che non sono di origine Wikimedia, nel senso di [R1](#r1), restano in galleria.
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_detaches_wikimedia_media_other_than_feature_image`
+  - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_uses_out_source_provider_to_recognise_wikimedia_media`
 - <a id="r3"></a>**R3** — Dopo il riallineamento la foto principale è in galleria.
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_attaches_feature_image_when_missing_from_gallery`
 - <a id="r4"></a>**R4** — Il riallineamento avviene anche quando la foto principale non cambia («is up to date»).
@@ -88,7 +90,7 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_without_align_gallery_gallery_is_untouched`
 - <a id="r8"></a>**R8** — Con `--align-gallery --dry-run` il comando non scrive nulla e scrive nel log, per ogni POI, gli id e gli URL dei media che toglierebbe, più il totale dei POI e dei media coinvolti.
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_dry_run_logs_without_writing`
-  - Verifica: a mano — dev, 2026-12-15: `--align-gallery --dry-run` sul POI 51226 del DB locale, elenca il media 84344 da staccare e la galleria resta invariata
+  - Verifica: a mano — Claude nella sessione wm-plan del dev, 2026-12-15: `--align-gallery --dry-run --ec_poi_id=51226` sul DB locale (dump con dati fino al 24/08/2025), un solo POI: elenca il media 84344 da staccare, il totale «POIs: 1, media that would be detached: 1», e la galleria resta invariata. Il confronto con le 474 foto di produzione è il passo 1 dopo il deploy
 - <a id="r9"></a>**R9** — Con `--align-gallery` senza `--dry-run` il comando scrive nel log, per ogni media staccato, l'id del POI, l'id del media e il suo URL, più gli stessi totali di [R8](#r8).
   - Verifica: [UpdatePOIFromOsmTest.php](../../../tests/Feature/UpdatePOIFromOsmTest.php) › `test_align_gallery_logs_detached_media_on_real_run`
 - <a id="r10"></a>**R10** — Il riallineamento avviene anche quando l'aggiornamento della foto da Wikimedia fallisce, usando la foto principale che il POI ha in quel momento. Un POI si salta solo se i dati da OSM non arrivano.
@@ -121,7 +123,7 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
 - **Lo stesso file per più record.** Tutti i record creati dal comando per lo stesso POI puntano
   allo stesso path `ec_media/<titolo>`, sovrascritto a ogni giro: una pulizia degli orfani che
   cancellasse anche i file romperebbe la foto principale in uso. Registrato in
-  [docs/knowledge/import-poi-osm-servizi-esterni.md](../../knowledge/import-poi-osm-servizi-esterni.md).
+  [docs/knowledge/foto-poi-wikimedia.md](../../knowledge/foto-poi-wikimedia.md).
 
 I rischi qui sopra restano aperti dopo il merge: i passi in produzione che li controllano sono
 qui sotto e nella descrizione del ticket oc:9087.
@@ -162,4 +164,5 @@ qui sotto e nella descrizione del ticket oc:9087.
 - `tests/Feature/ScheduleAlignGalleryTest.php`
 - `tests/Feature/UpdatePOIFromOsmTest.php`
 - `docs/features/9087-foto-doppie-galleria-poi-wikimedia/` (overview, piano, note)
-- `docs/knowledge/import-poi-osm-servizi-esterni.md`
+- `docs/knowledge/foto-poi-wikimedia.md`
+- `CLAUDE.md` (riga sotto «Conoscenza»)

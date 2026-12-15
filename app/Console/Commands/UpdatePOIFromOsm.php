@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi;
 use App\Http\Facades\OsmClient;
 use App\Models\App;
 use App\Models\EcMedia;
@@ -56,7 +57,7 @@ class UpdatePOIFromOsm extends Command
      * Provider of the out source features created by the OSM POI sync: a media linked to one
      * of them comes from Wikimedia Commons.
      */
-    private const OSM_POI_PROVIDER = 'App\Classes\OutSourceImporter\OutSourceImporterFeatureOSMPoi';
+    private const OSM_POI_PROVIDER = OutSourceImporterFeatureOSMPoi::class;
 
     /**
      * Author of the media created by this command (see updateFeatureImageFromWikimedia()).
@@ -338,7 +339,9 @@ class UpdatePOIFromOsm extends Command
 
     /**
      * oc:9087, R1: a media comes from Wikimedia if it is linked to an out source feature of the
-     * OSM POI sync, or if it was created by this command (user_id = 1, no out source feature).
+     * OSM POI sync, or if it was created by this command (COMMAND_MEDIA_USER_ID, no out source
+     * feature). Limit: a photo uploaded from Nova by user 1 without emulating the client looks
+     * exactly like a record of this command.
      *
      * @param  array<int, string>  $providers  provider of each out source feature, by id
      */
@@ -498,7 +501,7 @@ class UpdatePOIFromOsm extends Command
                     $currentFeatureImage->updateDataChain($currentFeatureImage);
                 } else {
                     $ec_media = EcMedia::create([
-                        'user_id' => 1,
+                        'user_id' => self::COMMAND_MEDIA_USER_ID,
                         'name' => $poi->name,
                         'geometry' => $this->getPoiGeometryWkt($poi),
                         'url' => '',
