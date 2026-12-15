@@ -50,7 +50,7 @@ Nessuno.
 ## Decisioni
 
 ### 2026-12-15 — L'overview è stata riscritta prima del piano
-- La versione nel commit `7a04d7846` (14/12) era una bozza per la review in produzione di Rubens
+- La versione nel commit `7a04d7846` (14/12) era una bozza per la review in produzione del reviewer
   sulla PR #126. Dopo le sue verifiche l'overview è stata riscritta e approvata il 15/12: è
   questa, con l'impronta in testa, la versione approvata. Il controllo dei documenti, che prende
   come riferimento il primo commit contenente l'overview, mostrerà quindi anche le differenze
@@ -60,7 +60,7 @@ Nessuno.
 ### 2026-12-15 — I doppioni degli altri clienti escono dallo scope
 - Il conteggio di 11 POI e 7 sentieri nella descrizione del ticket non è ricostruibile (nessuna
   query, non dice se le copie hanno lo stesso URL), e nessuno di quei clienti ha segnalato il
-  problema. Il commento di Rubens riguardava solo CAI Parma.
+  problema. Il commento del reviewer riguardava solo CAI Parma.
 - Decide: dev.
 - Scartato: lancio a mano di `--align-gallery` per gli utenti coinvolti, o una regola in
   `getJson()` che nasconda i record del comando: entrambi senza un dato verificato.
@@ -74,7 +74,7 @@ Nessuno.
 
 ### 2026-12-15 — Nessun salvataggio permanente delle righe staccate
 - La challenge segnalava che il log del primo lancio vero dura 14 giorni. Non si aggiunge nulla:
-  il criterio stacca solo doppioni (verificato in produzione da Rubens) e il `--dry-run` si
+  il criterio stacca solo doppioni (verificato in produzione dal reviewer) e il `--dry-run` si
   controlla prima di accendere l'impostazione, quindi non c'è una foto da chiedere indietro.
 - Decide: dev.
 - Scartato: salvare il log nel ticket, o una tabella di audit.
@@ -93,6 +93,14 @@ Nessuno.
 - Decide: dev, sulle proposte della review.
 - Scartato: il riordino dei test e della doppia chiamata ad `alignGalleryIfRequested()`, che
   cambia molto codice senza correggere niente.
+
+### 2026-12-15 — Niente `config:cache` per accendere le impostazioni
+- La review ha trovato che il passo «lanciare `php artisan config:cache`» lascerebbe
+  la produzione con la config in cache: il deploy lancia `config:cache` e subito `config:clear`, e
+  con la cache attiva le chiamate `env()` fuori da `config/` restituiscono null. Tolto dai passi
+  in produzione, dal rollback e dalla pagina di conoscenza; il controllo è `php artisan
+  schedule:list`.
+- Decide: reviewer.
 
 ### 2026-12-15 — Nessun tag Orchestrator aggiunto
 - Proposto un tag `wikimedia`; il dev ha scelto di non creare nulla.

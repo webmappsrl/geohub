@@ -28,8 +28,12 @@ Con `--align-gallery` il comando, per ogni POI con il tag su OSM e con una foto 
 dalla galleria i media di origine Wikimedia diversi dalla principale e attacca la principale se
 manca. Stacca solo la riga di `ec_media_ec_poi`: record e file restano. Nello scheduler l'opzione
 si accende per cliente con `ALIGN_GALLERY_CAIPARMA` e `ALIGN_GALLERY_CAIPONTEDERA` (spente di
-default), poi `php artisan config:cache`. Prima di accenderla si lancia il comando a mano con
-`--align-gallery --dry-run` e si guarda l'elenco.
+default). Basta cambiare il `.env`: il deploy (`scripts/deploy_prod.sh`) lascia la config senza
+cache, e lo scheduler rilegge il `.env` a ogni `schedule:run`. Non si lancia `php artisan
+config:cache`: con la config in cache Laravel non legge più il `.env`, e le chiamate `env()` fuori
+da `config/` (per esempio `UgcMediaController`) restituiscono null fino al deploy successivo. La
+riga del cliente si controlla con `php artisan schedule:list`. Prima di accendere l'impostazione
+si lancia il comando a mano con `--align-gallery --dry-run` e si guarda l'elenco.
 
 Cosa fa sbagliare chi non lo conosce:
 

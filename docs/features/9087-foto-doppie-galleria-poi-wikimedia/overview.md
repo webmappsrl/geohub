@@ -112,9 +112,9 @@ sono un caso a parte, quello delle coppie nate dal doppio scheduler.
   quello della sync. Con l'impostazione accesa il record viene staccato alle 20:15 del giorno in
   cui la sync ha messo la propria foto come principale: fino ad allora il doppione si vede, perché
   `getJson()` toglie i doppioni solo per id.
-- **Tornare indietro.** Si spegne l'impostazione nel `.env` e si lancia `php artisan
-  config:cache`, senza deploy. Una riga rimessa a mano nella pivot con l'impostazione accesa viene
-  staccata di nuovo la sera dopo.
+- **Tornare indietro.** Si spegne l'impostazione nel `.env`, senza deploy e senza `php artisan
+  config:cache`: vale dal `schedule:run` successivo. Una riga rimessa a mano nella pivot con
+  l'impostazione accesa viene staccata di nuovo la sera dopo.
 - **Se lo scheduler tornasse a partire due volte**, il comando potrebbe di nuovo creare due record
   e lasciare foto principale e galleria su record diversi con lo stesso file. Non c'è un blocco
   nel codice: la correzione sta sul server ed è registrata nel ticket.
@@ -132,7 +132,9 @@ qui sotto e nella descrizione del ticket oc:9087.
 
 1. Lanciare `--align-gallery --dry-run` per `caiparma@webmapp.it` e per `caipontedera@webmapp.it`
    e confrontare l'elenco con le 474 foto di CAI Parma e l'unica di Pontedera.
-2. Accendere le due impostazioni nel `.env` e lanciare `php artisan config:cache`.
+2. Accendere le due impostazioni nel `.env`, senza lanciare `php artisan config:cache` (il perché
+   è nella [pagina di conoscenza](../../knowledge/foto-poi-wikimedia.md)). Controllare con
+   `php artisan schedule:list` che la riga del cliente abbia `--align-gallery`.
 3. Il giorno dopo controllare sul sito A002, P003, P036 e P055. L'export dei POI delle app di CAI
    Parma e Pontedera si rigenera da solo a fine lancio del comando.
 4. Rispondere al cliente.
