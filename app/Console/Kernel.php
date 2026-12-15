@@ -41,12 +41,16 @@ class Kernel extends ConsoleKernel
 
         // Index CAIPARMA
         $schedule->exec('bash /root/geohub.webmapp.it/scripts/cai_parma_osm_poi_updated_at.sh')->dailyAt('18:00');
-        $schedule->command('geohub:update_pois_from_osm caiparma@webmapp.it')->dailyAt('20:15');
+        // oc:9087: --align-gallery only when enabled in config/geohub.php (off by default).
+        $caiParmaAlignGallery = config('geohub.align_gallery_caiparma') ? ' --align-gallery' : '';
+        $schedule->command('geohub:update_pois_from_osm caiparma@webmapp.it'.$caiParmaAlignGallery)->dailyAt('20:15');
         $schedule->command('geohub:feature_to_gallery poi 20703')->dailyAt('20:55');
         $schedule->command('geohub:update_track_from_osm caiparma@webmapp.it "carlopr54@gmail.com"')->dailyAt('21:15');
 
         // Index CAIPONTEDERA
-        $schedule->command('geohub:update_pois_from_osm caipontedera@webmapp.it')->dailyAt('18:15');
+        // oc:9087: --align-gallery only when enabled in config/geohub.php (off by default).
+        $caiPontederaAlignGallery = config('geohub.align_gallery_caipontedera') ? ' --align-gallery' : '';
+        $schedule->command('geohub:update_pois_from_osm caipontedera@webmapp.it'.$caiPontederaAlignGallery)->dailyAt('18:15');
         $schedule->command('geohub:update_track_from_osm caipontedera@webmapp.it')->dailyAt('19:15');
 
         // Index BLUBELL
