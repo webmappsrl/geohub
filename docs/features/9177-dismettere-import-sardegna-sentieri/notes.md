@@ -18,7 +18,10 @@ il blocco. Trovato dalla review.
 
 ## Bug trovati
 
-Nessuno.
+### 2026-12-17 — La copia dello script nel repo era incompleta
+In produzione lo script aveva una riga in più, `geohub:update-tracks-for-pbf 32`, aggiunta a mano e
+mai committata. Ora è anche nella copia del repo, sotto il blocco, nella stessa posizione. Al deploy la
+modifica locale va scartata prima del `git pull`, che altrimenti si ferma.
 
 ## Decisioni
 
