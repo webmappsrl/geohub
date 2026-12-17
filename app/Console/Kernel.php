@@ -29,13 +29,6 @@ class Kernel extends ConsoleKernel
         $schedule->command('geohub:dump_db')->dailyAt('6:00');
 
         // ###########################################################
-        // # SUB DAYLY Script
-        // ###########################################################
-
-        // Sardegna Sentieri ogni ora
-        $schedule->exec('bash /root/geohub.webmapp.it/scripts/sardegna_sentieri_import_sync_updated_at.sh')->hourly();
-
-        // ###########################################################
         // # DAYLY Script
         // ###########################################################
 
