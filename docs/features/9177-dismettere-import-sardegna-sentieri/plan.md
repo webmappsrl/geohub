@@ -1,5 +1,5 @@
 > Ticket: oc:9177
-> Stato: approvato il 2026-12-17
+> Stato: seguito, con 1 divergenza annotata in notes.md
 
 # Piano — Dismettere l'import di Sardegna Sentieri (app 32)
 
@@ -34,7 +34,7 @@ Realizza [R1](overview.md#r1).
 
 **File:** modifica `app/Console/Kernel.php:35-36`
 
-- [ ] **Passo 1: salvare l'elenco di partenza**
+- [x] **Passo 1: salvare l'elenco di partenza**
 
   ```bash
   TELESCOPE_ENABLED=false CACHE_DRIVER=array php artisan schedule:list --no-ansi \
@@ -44,13 +44,13 @@ Realizza [R1](overview.md#r1).
   Atteso: 14 voci più l'intestazione, fra cui `sardegna_sentieri_import_sync_updated_at.sh`. Le due
   variabili evitano che Telescope cerchi Redis, così il comando gira anche con Docker spento.
 
-- [ ] **Passo 2: togliere il commento `// Sardegna Sentieri ogni ora` e la riga
+- [x] **Passo 2: togliere il commento `// Sardegna Sentieri ogni ora` e la riga
   `$schedule->exec(...)->hourly();` che lo segue**
 
   L'intestazione «SUB DAYLY Script» resta senza voci: si toglie anche quella, perché non introduce
   più niente.
 
-- [ ] **Passo 3: confrontare**
+- [x] **Passo 3: confrontare**
 
   Si rilancia il comando del passo 1 verso `schedule-after.txt`, poi
   `diff -b schedule-before.txt schedule-after.txt`.
@@ -66,7 +66,7 @@ Realizza [R2](overview.md#r2) e [R3](overview.md#r3).
 
 **File:** modifica `scripts/sardegna_sentieri_import_sync_updated_at.sh:1`
 
-- [ ] **Passo 1: inserire il blocco subito dopo `#!/bin/bash`, prima di `cd`**
+- [x] **Passo 1: inserire il blocco subito dopo `#!/bin/bash`, prima di `cd`**
 
   ```bash
   # oc:9177: import dismesso, la fonte www.sardegnasentieri.it non esiste più.
@@ -80,7 +80,7 @@ Realizza [R2](overview.md#r2) e [R3](overview.md#r3).
 
   Le righe che seguono restano identiche.
 
-- [ ] **Passo 2: provarlo con un `php` finto**
+- [x] **Passo 2: provarlo con un `php` finto**
 
   Si crea in una cartella temporanea un eseguibile `php` che stampa `PHP CHIAMATO`, la si mette in
   testa al `PATH` e si lancia lo script da quella cartella, non dalla root del repo: se il blocco
@@ -90,12 +90,12 @@ Realizza [R2](overview.md#r2) e [R3](overview.md#r3).
 
 ### Task 3: controllo finale
 
-- [ ] **Passo 1: `git diff --stat origin/develop`**
+- [x] **Passo 1: `git diff --stat origin/develop`**
 
   Atteso: fra i file di codice, solo i due dei task 1 e 2. È la verifica di
   [R4](overview.md#r4).
 
-- [ ] **Passo 2: `php -l app/Console/Kernel.php` e `bash -n` sullo script**
+- [x] **Passo 2: `php -l app/Console/Kernel.php` e `bash -n` sullo script**
 
   Atteso: nessun errore di sintassi.
 

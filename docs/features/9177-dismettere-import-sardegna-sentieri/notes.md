@@ -46,7 +46,7 @@ Nessuno.
 - **Scartato:** un test sullo scheduler sul modello di `ScheduleAlignGalleryTest`: nessun workflow lo
   lancerebbe da solo.
 
-### 2026-12-17 — Correzioni al testo dell'overview, da riportare alla chiusura
+### 2026-12-17 — Correzioni al testo dell'overview, riportate alla chiusura
 - **Decide:** dev, che ha chiesto di risolvere tutti i rilievi della review
 - **Perché:** la review ha trovato alcune frasi imprecise. Nessun requisito cambia. L'overview approvata
   non si tocca fino alla chiusura.
